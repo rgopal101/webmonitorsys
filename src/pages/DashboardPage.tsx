@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/apiClient";
 import { LIVE_QUERY_OPTIONS } from "@/lib/live-query";
 import {
   Users, Globe, Activity, AlertTriangle, Crown, DollarSign,
@@ -27,43 +27,43 @@ const PIE_COLORS = [
 ];
 
 export default function DashboardPage() {
-  const { data: profiles } = useQuery({
+  const { data: profiles } = useQuery<any[]>({
     queryKey: ["profiles-count"],
     ...LIVE_QUERY_OPTIONS,
     queryFn: async () => {
-      const { data } = await supabase.from("profiles").select("*");
-      return data ?? [];
+      const { data } = await api.from("profiles").select("*");
+      return (data ?? []) as any[];
     },
   });
 
-  const { data: websites } = useQuery({
+  const { data: websites } = useQuery<any[]>({
     queryKey: ["websites-stats"],
     ...LIVE_QUERY_OPTIONS,
     queryFn: async () => {
-      const { data } = await supabase.from("websites").select("*");
-      return data ?? [];
+      const { data } = await api.from("websites").select("*");
+      return (data ?? []) as any[];
     },
   });
 
-  const { data: subscriptions } = useQuery({
+  const { data: subscriptions } = useQuery<any[]>({
     queryKey: ["subscriptions-stats"],
     ...LIVE_QUERY_OPTIONS,
     queryFn: async () => {
-      const { data } = await supabase.from("user_subscriptions").select("*");
-      return data ?? [];
+      const { data } = await api.from("user_subscriptions").select("*");
+      return (data ?? []) as any[];
     },
   });
 
-  const { data: recentLogs } = useQuery({
+  const { data: recentLogs } = useQuery<any[]>({
     queryKey: ["recent-logs"],
     ...LIVE_QUERY_OPTIONS,
     queryFn: async () => {
-      const { data } = await supabase
+      const { data } = await api
         .from("activity_logs")
         .select("*, websites(name)")
         .order("created_at", { ascending: false })
         .limit(8);
-      return data ?? [];
+      return (data ?? []) as any[];
     },
   });
 
@@ -81,14 +81,14 @@ export default function DashboardPage() {
     .reduce((sum, s) => sum + (PLAN_PRICES[s.plan] ?? 0), 0) ?? 0;
 
   // Plan distribution for pie chart
-  const planCounts = subscriptions?.reduce((acc, s) => {
+  const planCounts = subscriptions?.reduce((acc: Record<string, number>, s) => {
     acc[s.plan] = (acc[s.plan] ?? 0) + 1;
     return acc;
   }, {} as Record<string, number>) ?? {};
 
-  const pieData = Object.entries(planCounts).map(([name, value]) => ({
+  const pieData: Array<{ name: string; value: number }> = Object.entries(planCounts).map(([name, value]) => ({
     name: name.charAt(0).toUpperCase() + name.slice(1),
-    value,
+    value: Number(value),
   }));
 
   // Fake trend data based on subscriptions created_at

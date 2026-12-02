@@ -2,7 +2,7 @@ import { useState } from "react";
 import Navbar from "@/components/Navbar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/apiClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,7 +40,7 @@ export default function UserDashboard() {
   const { data: subscription } = useQuery({
     queryKey: ["user-subscription"],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data } = await api
         .from("user_subscriptions")
         .select("*")
         .eq("user_id", user!.id)
@@ -54,7 +54,7 @@ export default function UserDashboard() {
   const { data: websites, isLoading } = useQuery({
     queryKey: ["user-websites"],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data } = await api
         .from("websites")
         .select("*")
         .eq("user_id", user!.id)
@@ -71,12 +71,12 @@ export default function UserDashboard() {
   const saveMutation = useMutation({
     mutationFn: async (data: WebsiteForm & { id?: string }) => {
       if (data.id) {
-        const { error } = await supabase.from("websites").update({
+        const { error } = await api.from("websites").update({
           name: data.name, url: data.url, owner_email: data.owner_email, tracking_enabled: data.tracking_enabled,
         }).eq("id", data.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("websites").insert({
+        const { error } = await api.from("websites").insert({
           name: data.name, url: data.url, owner_email: data.owner_email,
           tracking_enabled: data.tracking_enabled, user_id: user!.id,
         });
@@ -95,7 +95,7 @@ export default function UserDashboard() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("websites").delete().eq("id", id);
+      const { error } = await api.from("websites").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -106,11 +106,11 @@ export default function UserDashboard() {
 
   const checkMutation = useMutation({
     mutationFn: async (website: { id: string; url: string }) => {
-      const { data, error } = await supabase.functions.invoke("check-website", {
+      const { data, error } = await api.functions.invoke("check-website", {
         body: { url: website.url },
       });
       if (error) throw error;
-      await supabase.from("websites").update({
+      await api.from("websites").update({
         status: data.status,
         response_time_ms: data.responseTime,
         last_checked_at: new Date().toISOString(),

@@ -1,0 +1,15 @@
+Options -Indexes
+RewriteEngine On
+
+# Send API requests to the PHP front controller.
+RewriteRule ^api/?$ php-api/public/index.php [QSA,L]
+RewriteRule ^api/ php-api/public/index.php [QSA,L]
+
+# Keep the PHP source, environment file, and database scripts private.
+RewriteRule ^php-api(?:/|$) - [F,L]
+
+# Serve the built React app and allow client-side routes to load directly.
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+RewriteRule ^ index.html [L]

@@ -6,7 +6,7 @@ import { CheckCircle2, Globe, ArrowRight, Zap, Loader2, IndianRupee, DollarSign 
 import { Link, useSearchParams } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/apiClient";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 
@@ -104,7 +104,7 @@ export default function PricingPage() {
   const capturePayPalOrder = async (orderId: string) => {
     setLoadingPlan("capturing");
     try {
-      const { data, error } = await supabase.functions.invoke("paypal-capture-order", {
+      const { data, error } = await api.functions.invoke("paypal-capture-order", {
         body: { order_id: orderId },
       });
       if (error) throw error;
@@ -128,7 +128,7 @@ export default function PricingPage() {
     }
     setLoadingPlan(`${planKey}-paypal`);
     try {
-      const { data, error } = await supabase.functions.invoke("paypal-create-order", {
+      const { data, error } = await api.functions.invoke("paypal-create-order", {
         body: {
           plan: planKey,
           user_id: user.id,
@@ -158,7 +158,7 @@ export default function PricingPage() {
 
     setLoadingPlan(`${planKey}-razorpay`);
     try {
-      const { data, error } = await supabase.functions.invoke("razorpay-create-order", {
+      const { data, error } = await api.functions.invoke("razorpay-create-order", {
         body: {
           plan: planKey,
           user_id: user.id,
@@ -190,7 +190,7 @@ export default function PricingPage() {
 
         const checkPaymentStatus = async (): Promise<boolean> => {
           try {
-            const { data: checkData, error: checkError } = await supabase.functions.invoke("razorpay-check-payment", {
+            const { data: checkData, error: checkError } = await api.functions.invoke("razorpay-check-payment", {
               body: { order_id: data.order_id, user_id: user.id },
             });
 
@@ -251,7 +251,7 @@ export default function PricingPage() {
             stopPolling();
             setLoadingPlan(`${planKey}-razorpay`);
             try {
-              const { data: verifyData, error: verifyError } = await supabase.functions.invoke("razorpay-verify-payment", {
+              const { data: verifyData, error: verifyError } = await api.functions.invoke("razorpay-verify-payment", {
                 body: {
                   razorpay_order_id: response.razorpay_order_id,
                   razorpay_payment_id: response.razorpay_payment_id,

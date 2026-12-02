@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { CalendarIcon, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/apiClient";
 import { LIVE_QUERY_OPTIONS } from "@/lib/live-query";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -41,21 +41,21 @@ export default function ActivityLogsPage() {
   const [sortField, setSortField] = useState<"created_at" | "event_type" | "website">("created_at");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
-  const { data: websites } = useQuery({
+  const { data: websites } = useQuery<any[]>({
     queryKey: ["websites-list-filter"],
     ...LIVE_QUERY_OPTIONS,
     queryFn: async () => {
-      const { data, error } = await supabase.from("websites").select("id, name, status").order("name");
+      const { data, error } = await api.from("websites").select("id, name, status").order("name");
       if (error) throw error;
-      return data;
+      return (data ?? []) as any[];
     },
   });
 
-  const { data: logs, isLoading } = useQuery({
+  const { data: logs, isLoading } = useQuery<any[]>({
     queryKey: ["activity-logs", filterWebsite, filterEvent, filterDate?.toISOString()],
     ...LIVE_QUERY_OPTIONS,
     queryFn: async () => {
-      let query = supabase
+      let query = api
         .from("activity_logs")
         .select("*, websites(name, url, status)")
         .order("created_at", { ascending: false })
@@ -77,7 +77,7 @@ export default function ActivityLogsPage() {
 
       const { data, error } = await query;
       if (error) throw error;
-      return data;
+      return (data ?? []) as any[];
     },
   });
 

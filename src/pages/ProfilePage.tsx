@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/apiClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,7 +25,7 @@ export default function ProfilePage() {
     queryKey: ["my-profile", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await api
         .from("profiles")
         .select("*")
         .eq("user_id", user!.id)
@@ -49,7 +49,7 @@ export default function ProfilePage() {
     if (!user?.id) return;
     setSavingProfile(true);
     try {
-      const { error } = await supabase
+      const { error } = await api
         .from("profiles")
         .update({ full_name: fullName.trim() })
         .eq("user_id", user.id);
@@ -74,7 +74,7 @@ export default function ProfilePage() {
     }
     setChangingPassword(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      const { error } = await api.auth.updateUser({ password: newPassword });
       if (error) throw error;
       setCurrentPassword("");
       setNewPassword("");

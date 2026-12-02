@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/apiClient";
 import { LIVE_QUERY_OPTIONS } from "@/lib/live-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,17 +33,17 @@ export default function SubscriptionsPage() {
   const [editSub, setEditSub] = useState<any>(null);
   const [editPlan, setEditPlan] = useState("");
 
-  const { data: subscriptions, isLoading } = useQuery({
+  const { data: subscriptions, isLoading } = useQuery<any[]>({
     queryKey: ["admin-subscriptions"],
     ...LIVE_QUERY_OPTIONS,
     queryFn: async () => {
-      const { data: subs } = await supabase
+      const { data: subs } = await api
         .from("user_subscriptions")
         .select("*")
         .order("created_at", { ascending: false });
-      const { data: profiles } = await supabase.from("profiles").select("user_id, email, full_name");
-      const profileMap = new Map((profiles ?? []).map((p) => [p.user_id, p]));
-      return (subs ?? []).map((s) => ({
+      const { data: profiles } = await api.from("profiles").select("user_id, email, full_name");
+      const profileMap = new Map(((profiles ?? []) as Array<{ user_id: string; email: string; full_name: string }>).map((p) => [p.user_id, p]));
+      return ((subs ?? []) as any[]).map((s) => ({
         ...s,
         email: profileMap.get(s.user_id)?.email ?? "Unknown",
         full_name: profileMap.get(s.user_id)?.full_name ?? "",
@@ -63,7 +63,7 @@ export default function SubscriptionsPage() {
 
   const suspendMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
+      const { error } = await api
         .from("user_subscriptions")
         .update({ status: "suspended", max_domains: 0, max_emails: 0 })
         .eq("id", id);
@@ -77,7 +77,7 @@ export default function SubscriptionsPage() {
 
   const reactivateMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
+      const { error } = await api
         .from("user_subscriptions")
         .update({ status: "active" })
         .eq("id", id);
@@ -92,7 +92,7 @@ export default function SubscriptionsPage() {
   const changePlanMutation = useMutation({
     mutationFn: async ({ id, plan }: { id: string; plan: string }) => {
       const limits = PLAN_LIMITS[plan] ?? PLAN_LIMITS.free;
-      const { error } = await supabase
+      const { error } = await api
         .from("user_subscriptions")
         .update({
           plan,
@@ -116,7 +116,7 @@ export default function SubscriptionsPage() {
       const end = new Date(now);
       end.setDate(end.getDate() + 30);
       const limits = PLAN_LIMITS[sub.plan] ?? PLAN_LIMITS.free;
-      const { error } = await supabase
+      const { error } = await api
         .from("user_subscriptions")
         .update({
           status: "active",

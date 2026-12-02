@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/apiClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,7 +18,7 @@ function useSiteSettings(keys: string[]) {
   const { data, isLoading } = useQuery({
     queryKey: ["site-settings", ...keys],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await api
         .from("site_settings")
         .select("*")
         .in("setting_key", keys);
@@ -32,7 +32,7 @@ function useSiteSettings(keys: string[]) {
   const saveMutation = useMutation({
     mutationFn: async (values: Record<string, string>) => {
       for (const [key, value] of Object.entries(values)) {
-        const { error } = await supabase
+        const { error } = await api
           .from("site_settings")
           .update({ setting_value: value, updated_at: new Date().toISOString() })
           .eq("setting_key", key);
@@ -171,7 +171,7 @@ function LogoIconsTab() {
     const fileExt = file.name.split(".").pop();
     const filePath = `${settingKey}-${Date.now()}.${fileExt}`;
 
-    const { error: uploadError } = await supabase.storage
+    const { data: uploaded, error: uploadError } = await api.storage
       .from("email-assets")
       .upload(filePath, file);
 
@@ -180,7 +180,11 @@ function LogoIconsTab() {
       return;
     }
 
-    const { data: urlData } = supabase.storage.from("email-assets").getPublicUrl(filePath);
+    if (!uploaded?.path) {
+      toast.error("Upload failed: no file path was returned.");
+      return;
+    }
+    const { data: urlData } = api.storage.from("email-assets").getPublicUrl(uploaded.path);
     setForm(f => ({ ...f, [settingKey]: urlData.publicUrl }));
     toast.success("File uploaded successfully");
   };
@@ -244,7 +248,7 @@ function SmtpTab() {
   const { data: settings } = useQuery({
     queryKey: ["smtp-settings"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("smtp_settings").select("*").maybeSingle();
+      const { data, error } = await api.from("smtp_settings").select("*").maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -260,10 +264,10 @@ function SmtpTab() {
   const saveSettings = useMutation({
     mutationFn: async () => {
       if (settings) {
-        const { error } = await supabase.from("smtp_settings").update(form).eq("id", settings.id);
+        const { error } = await api.from("smtp_settings").update(form).eq("id", settings.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("smtp_settings").insert(form);
+        const { error } = await api.from("smtp_settings").insert(form);
         if (error) throw error;
       }
     },
@@ -313,7 +317,15 @@ function SmtpTab() {
         </div>
         <div className="flex gap-3 pt-2">
           <Button type="submit" disabled={saveSettings.isPending}>{saveSettings.isPending ? "Saving..." : "Save Settings"}</Button>
-          <Button type="button" variant="outline" onClick={() => toast.info("SMTP test functionality will be available via edge function")}>
+          <Button type="button" variant="outline" onClick={async () => {
+            try {
+              const { error } = await api.functions.invoke("test-smtp");
+              if (error) throw error;
+              toast.success("Test email sent successfully");
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : "Could not send test email");
+            }
+          }}>
             <Send className="mr-2 h-4 w-4" /> Test SMTP
           </Button>
         </div>
@@ -330,7 +342,7 @@ function PayPalTab() {
   const { data: settings } = useQuery({
     queryKey: ["paypal-settings"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("paypal_settings").select("*").maybeSingle();
+      const { data, error } = await api.from("paypal_settings").select("*").maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -346,10 +358,10 @@ function PayPalTab() {
   const saveSettings = useMutation({
     mutationFn: async () => {
       if (settings) {
-        const { error } = await supabase.from("paypal_settings").update(form).eq("id", settings.id);
+        const { error } = await api.from("paypal_settings").update(form).eq("id", settings.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("paypal_settings").insert(form);
+        const { error } = await api.from("paypal_settings").insert(form);
         if (error) throw error;
       }
     },
@@ -409,7 +421,7 @@ function RazorpayTab() {
   const { data: settings } = useQuery({
     queryKey: ["razorpay-settings"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("razorpay_settings").select("*").maybeSingle();
+      const { data, error } = await api.from("razorpay_settings").select("*").maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -425,10 +437,10 @@ function RazorpayTab() {
   const saveSettings = useMutation({
     mutationFn: async () => {
       if (settings) {
-        const { error } = await supabase.from("razorpay_settings").update(form).eq("id", settings.id);
+        const { error } = await api.from("razorpay_settings").update(form).eq("id", settings.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("razorpay_settings").insert(form);
+        const { error } = await api.from("razorpay_settings").insert(form);
         if (error) throw error;
       }
     },

@@ -1,0 +1,21 @@
+server {
+    listen 80;
+    server_name your-domain.example;
+    root /var/www/isitonline/dist;
+    index index.html;
+
+    location ^~ /api/ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /var/www/isitonline/php-api/public/index.php;
+        fastcgi_param DOCUMENT_ROOT /var/www/isitonline/dist;
+        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location ~* ^/php-api/ {
+        deny all;
+    }
+}

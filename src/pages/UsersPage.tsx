@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/apiClient";
 import { LIVE_QUERY_OPTIONS } from "@/lib/live-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,9 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, Pencil, Trash2, Search, Eye, KeyRound, Globe } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import type { Tables } from "@/integrations/supabase/types";
 
-type ProfileWithRole = Tables<"profiles"> & { role?: string; domainCount?: number; plan?: string };
+type ProfileWithRole = { id: string; user_id: string; full_name: string; email: string; status: string; created_at: string; updated_at: string; role?: string; domainCount?: number; plan?: string };
 
 export default function UsersPage() {
   const queryClient = useQueryClient();
@@ -31,18 +30,18 @@ export default function UsersPage() {
     queryKey: ["users-list"],
     ...LIVE_QUERY_OPTIONS,
     queryFn: async () => {
-      const { data: profiles, error } = await supabase.from("profiles").select("*");
+      const { data: profiles, error } = await api.from("profiles").select("*");
       if (error) throw error;
-      const { data: roles } = await supabase.from("user_roles").select("*");
-      const { data: subs } = await supabase.from("user_subscriptions").select("user_id, plan");
-      const { data: websites } = await supabase.from("websites").select("user_id");
+      const { data: roles } = await api.from("user_roles").select("*");
+      const { data: subs } = await api.from("user_subscriptions").select("user_id, plan");
+      const { data: websites } = await api.from("websites").select("user_id");
       const roleMap = new Map(roles?.map((r) => [r.user_id, r.role]) ?? []);
       const planMap = new Map(subs?.map((s) => [s.user_id, s.plan]) ?? []);
       const domainMap = new Map<string, number>();
       websites?.forEach((w) => {
         if (w.user_id) domainMap.set(w.user_id, (domainMap.get(w.user_id) ?? 0) + 1);
       });
-      return profiles.map((p) => ({
+      return ((profiles ?? []) as any[]).map((p) => ({
         ...p,
         role: roleMap.get(p.user_id),
         plan: planMap.get(p.user_id) ?? "free",
@@ -57,7 +56,7 @@ export default function UsersPage() {
     ...LIVE_QUERY_OPTIONS,
     enabled: !!detailUser,
     queryFn: async () => {
-      const { data } = await supabase.from("websites").select("*").eq("user_id", detailUser!.user_id);
+      const { data } = await api.from("websites").select("*").eq("user_id", detailUser!.user_id);
       return data ?? [];
     },
   });
@@ -76,18 +75,18 @@ export default function UsersPage() {
 
   const createUser = useMutation({
     mutationFn: async () => {
-      const { data: authData, error: authError } = await supabase.auth.signUp({
+      const { data: authData, error: authError } = await api.auth.signUp({
         email: form.email,
         password: form.password,
         options: { data: { full_name: form.full_name } },
       });
       if (authError) throw authError;
       if (!authData.user) throw new Error("User creation failed");
-      await supabase.from("profiles").update({
+      await api.from("profiles").update({
         full_name: form.full_name,
         status: form.status ? "active" : "disabled",
       }).eq("user_id", authData.user.id);
-      await supabase.from("user_roles").insert({
+      await api.from("user_roles").insert({
         user_id: authData.user.id,
         role: form.role as "admin" | "manager" | "viewer",
       });
@@ -103,16 +102,16 @@ export default function UsersPage() {
   const updateUser = useMutation({
     mutationFn: async () => {
       if (!editingUser) return;
-      await supabase.from("profiles").update({
+      await api.from("profiles").update({
         full_name: form.full_name,
         status: form.status ? "active" : "disabled",
       }).eq("user_id", editingUser.user_id);
       // Update role
-      const { data: existingRole } = await supabase.from("user_roles").select("*").eq("user_id", editingUser.user_id).maybeSingle();
+      const { data: existingRole } = await api.from("user_roles").select("*").eq("user_id", editingUser.user_id).maybeSingle();
       if (existingRole) {
-        await supabase.from("user_roles").update({ role: form.role as "admin" | "manager" | "viewer" }).eq("user_id", editingUser.user_id);
+        await api.from("user_roles").update({ role: form.role as "admin" | "manager" | "viewer" }).eq("user_id", editingUser.user_id);
       } else {
-        await supabase.from("user_roles").insert({ user_id: editingUser.user_id, role: form.role as "admin" | "manager" | "viewer" });
+        await api.from("user_roles").insert({ user_id: editingUser.user_id, role: form.role as "admin" | "manager" | "viewer" });
       }
     },
     onSuccess: () => {
@@ -125,7 +124,7 @@ export default function UsersPage() {
 
   const toggleStatus = useMutation({
     mutationFn: async ({ userId, newStatus }: { userId: string; newStatus: string }) => {
-      const { error } = await supabase.from("profiles").update({ status: newStatus }).eq("user_id", userId);
+      const { error } = await api.from("profiles").update({ status: newStatus }).eq("user_id", userId);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -136,7 +135,7 @@ export default function UsersPage() {
 
   const deleteUser = useMutation({
     mutationFn: async (userId: string) => {
-      const { error } = await supabase.from("profiles").delete().eq("user_id", userId);
+      const { error } = await api.from("profiles").delete().eq("user_id", userId);
       if (error) throw error;
     },
     onSuccess: () => {

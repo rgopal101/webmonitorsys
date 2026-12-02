@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Lock, Mail, User, CheckCircle2, ArrowLeft } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/apiClient";
 import { useLogo } from "@/hooks/useSiteSettings";
 
 const PLAN_INFO: Record<string, string> = {
@@ -37,12 +37,11 @@ export default function SignupPage() {
       return;
     }
 
-    const { error: signUpError } = await supabase.auth.signUp({
+    const { error: signUpError } = await api.auth.signUp({
       email,
       password,
       options: {
         data: { full_name: fullName },
-        emailRedirectTo: window.location.origin,
       },
     });
 
@@ -50,15 +49,6 @@ export default function SignupPage() {
       setError(signUpError.message);
       setLoading(false);
       return;
-    }
-
-    // Send welcome/confirmation email via SMTP
-    try {
-      await supabase.functions.invoke("send-welcome-email", {
-        body: { email, fullName, password },
-      });
-    } catch (e) {
-      console.warn("Welcome email could not be sent:", e);
     }
 
     setSuccess(true);

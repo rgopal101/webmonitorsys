@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Lock, Mail } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/apiClient";
 import { Badge } from "@/components/ui/badge";
 import { useLogo } from "@/hooks/useSiteSettings";
 
@@ -55,9 +55,9 @@ export default function LoginPage() {
     }
 
     // Check role to redirect accordingly
-    const { data: { user } } = await supabase.auth.getUser();
+    const { data: { user } } = await api.auth.getUser();
     if (user) {
-      const { data: roleData } = await supabase
+      const { data: roleData } = await api
         .from("user_roles")
         .select("role")
         .eq("user_id", user.id)

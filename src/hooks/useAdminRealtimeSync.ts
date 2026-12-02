@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
 
 const TABLE_QUERY_KEYS: Record<string, QueryKey[]> = {
   profiles: [["profiles-count"], ["users-list"], ["report-profiles"], ["admin-subscriptions"]],
@@ -20,24 +19,12 @@ export function useAdminRealtimeSync() {
       });
     };
 
-    const channel = supabase.channel("admin-live-sync");
-
-    Object.entries(TABLE_QUERY_KEYS).forEach(([table, keys]) => {
-      channel.on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table,
-        },
-        () => invalidate(keys)
-      );
-    });
-
-    channel.subscribe();
+    const timer = window.setInterval(() => {
+      Object.values(TABLE_QUERY_KEYS).forEach(invalidate);
+    }, 10_000);
 
     return () => {
-      supabase.removeChannel(channel);
+      window.clearInterval(timer);
     };
   }, [queryClient]);
 }

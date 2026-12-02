@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/apiClient";
 import { LIVE_QUERY_OPTIONS } from "@/lib/live-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -83,13 +83,13 @@ export default function WebsitesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<WebsiteForm>(emptyForm);
 
-  const { data: websites, isLoading } = useQuery({
+  const { data: websites, isLoading } = useQuery<any[]>({
     queryKey: ["websites"],
     ...LIVE_QUERY_OPTIONS,
     queryFn: async () => {
-      const { data, error } = await supabase.from("websites").select("*").order("created_at", { ascending: false });
+      const { data, error } = await api.from("websites").select("*").order("created_at", { ascending: false });
       if (error) throw error;
-      return data;
+      return (data ?? []) as any[];
     },
   });
 
@@ -105,7 +105,7 @@ export default function WebsitesPage() {
       const ownerEmail = form.emails.join(", ");
       
       if (editingId) {
-        const { error } = await supabase.from("websites").update({
+        const { error } = await api.from("websites").update({
           name: form.name,
           url: form.url,
           owner_email: ownerEmail,
@@ -113,7 +113,7 @@ export default function WebsitesPage() {
         }).eq("id", editingId);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("websites").insert({
+        const { error } = await api.from("websites").insert({
           name: form.name,
           url: form.url,
           owner_email: ownerEmail,
@@ -132,7 +132,7 @@ export default function WebsitesPage() {
 
   const toggleTracking = useMutation({
     mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
-      const { error } = await supabase.from("websites").update({ tracking_enabled: enabled }).eq("id", id);
+      const { error } = await api.from("websites").update({ tracking_enabled: enabled }).eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -143,7 +143,7 @@ export default function WebsitesPage() {
 
   const deleteWebsite = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("websites").delete().eq("id", id);
+      const { error } = await api.from("websites").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -155,16 +155,9 @@ export default function WebsitesPage() {
 
   const checkAll = useMutation({
     mutationFn: async () => {
-      const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
-      const res = await fetch(`https://${projectId}.supabase.co/functions/v1/monitor-websites`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${(await supabase.auth.getSession()).data.session?.access_token}`,
-        },
-      });
-      if (!res.ok) throw new Error("Check failed");
-      return res.json();
+      const { data, error } = await api.functions.invoke("monitor-websites");
+      if (error) throw error;
+      return data;
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["websites"] });

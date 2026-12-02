@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/apiClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,12 +21,12 @@ export default function ResetPasswordPage() {
   useEffect(() => {
     // Check if this is a recovery redirect (user clicked reset link in email)
     const hash = window.location.hash;
-    if (hash && hash.includes("type=recovery")) {
+    if ((hash && hash.includes("type=recovery")) || new URLSearchParams(window.location.search).has("token")) {
       setIsRecovery(true);
     }
 
     // Also listen for auth events
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+    const { data: { subscription } } = api.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") {
         setIsRecovery(true);
       }
@@ -40,7 +40,7 @@ export default function ResetPasswordPage() {
     setLoading(true);
 
     try {
-      const { data, error } = await supabase.functions.invoke("send-auth-email", {
+      const { data, error } = await api.functions.invoke("send-auth-email", {
         body: { email: emailForReset, type: "recovery" },
       });
 
@@ -70,7 +70,7 @@ export default function ResetPasswordPage() {
     }
 
     setLoading(true);
-    const { error } = await supabase.auth.updateUser({ password });
+    const { error } = await api.auth.updateUser({ password });
 
     if (error) {
       toast.error(error.message);

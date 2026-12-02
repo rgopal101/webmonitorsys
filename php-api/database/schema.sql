@@ -145,6 +145,14 @@ CREATE TABLE IF NOT EXISTS auth_tokens (
   INDEX idx_auth_tokens_expiry (token_type, expires_at)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS login_rate_limits (
+  bucket_hash CHAR(64) NOT NULL PRIMARY KEY,
+  attempts SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  window_started_at DATETIME NOT NULL,
+  blocked_until DATETIME NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS subscription_reminders (
   id CHAR(36) NOT NULL PRIMARY KEY,
   subscription_id CHAR(36) NOT NULL,
