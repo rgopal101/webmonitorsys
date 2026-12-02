@@ -1,0 +1,12 @@
+{
+  "name": "nextzen/isitonline-php-api",
+  "description": "Self-hosted API for the IsItOnlineOrNot application",
+  "type": "project",
+  "require": {
+    "php": ">=8.2",
+    "phpmailer/phpmailer": "^6.9"
+  },
+  "config": {
+    "sort-packages": true
+  }
+}
