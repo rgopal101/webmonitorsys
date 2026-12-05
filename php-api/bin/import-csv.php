@@ -88,6 +88,7 @@ try {
                     $value = $timestamp === false ? null : gmdate('Y-m-d H:i:s', $timestamp);
                 }
                 if ($column === 'tracking_enabled' && $value !== null) $value = in_array(strtolower((string) $value), ['1', 'true', 't', 'yes'], true) ? 1 : 0;
+                if ($column === 'metadata' && $value === '') $value = null;
                 if ($column === 'metadata' && is_string($value) && $value !== '') json_decode($value, true, 512, JSON_THROW_ON_ERROR);
                 $insertValues[] = $value;
             }

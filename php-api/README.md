@@ -11,7 +11,7 @@ This package replaces the app's runtime database, authentication, file storage, 
 
 ## Install
 
-1. Create a MySQL database and user, then import `database/schema.sql`.
+1. Create an empty MySQL database and a user with rights to that database. Import the schema into that database with `mysql -u DB_USER -p DB_NAME < database/schema.sql` (replace `DB_USER` and `DB_NAME` with your values).
 2. Copy `.env.example` to `.env`, set the database values, and set `APP_URL` to the final HTTPS website origin. Keep `.env` private and set `SESSION_COOKIE_SECURE=true` in production.
 3. From this folder, run `composer install --no-dev --classmap-authoritative`.
 4. Create the first administrator from a private SSH terminal with `php bin/create-admin.php`. Use a unique password of at least 12 characters.

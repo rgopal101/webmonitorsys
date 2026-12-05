@@ -81,6 +81,9 @@ function table_role(string $table, ?array $user, string $method): void
 
 function data_scope(string $table, array $user, array &$where, array &$params): void
 {
+    if ($table === 'site_settings') {
+        return;
+    }
     $role = $user['role'];
     if ($role === 'admin' || ($role === 'manager' && in_array($table, ['websites', 'activity_logs', 'user_roles', 'user_subscriptions', 'payments'], true))) {
         return;
@@ -110,6 +113,9 @@ function build_data_filters(string $table, array $filters, array &$where, array 
         }
         foreach ($operations as $operator => $value) {
             $column = '`' . $table . '`.`' . $field . '`';
+            if (is_date_column((string) $field) && is_string($value) && $value !== 'null' && !in_array((string) $operator, ['in', 'is'], true)) {
+                $value = normalize_date_value($value);
+            }
             switch ((string) $operator) {
                 case 'eq':
                     $where[] = $value === 'null' ? "{$column} IS NULL" : "{$column} = ?";
@@ -158,6 +164,92 @@ function normalize_db_row(array $row): array
         $row['metadata'] = is_array($decoded) ? $decoded : new stdClass();
     }
     return $row;
+}
+
+function is_date_column(string $column): bool
+{
+    return in_array($column, ['created_at', 'updated_at', 'last_checked_at', 'current_period_start', 'current_period_end'], true);
+}
+
+function normalize_date_value(mixed $value): mixed
+{
+    if (!is_string($value) || $value === '' || $value === 'null') {
+        return $value;
+    }
+    $timestamp = strtotime($value);
+    if ($timestamp === false) {
+        fail('Invalid date or time value.');
+    }
+    return gmdate('Y-m-d H:i:s', $timestamp);
+}
+
+function website_notification_emails(mixed $value): array
+{
+    if (!is_string($value)) {
+        fail('At least one valid notification email is required.');
+    }
+    $emails = array_values(array_unique(array_filter(array_map(
+        static fn(string $email): string => strtolower(trim($email)),
+        explode(',', $value)
+    ))));
+    if ($emails === []) {
+        fail('At least one valid notification email is required.');
+    }
+    foreach ($emails as $email) {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254) {
+            fail('Every notification email must be a valid email address.');
+        }
+    }
+    return $emails;
+}
+
+function active_subscription_for_user(string $userId): array
+{
+    $stmt = db()->prepare("SELECT max_domains, max_emails FROM user_subscriptions WHERE user_id = ? AND status IN ('active','trialing') AND current_period_end > UTC_TIMESTAMP() LIMIT 1");
+    $stmt->execute([$userId]);
+    $subscription = $stmt->fetch();
+    if (!$subscription) {
+        fail('Your free trial or subscription is not active. Please renew your plan.', 403);
+    }
+    return $subscription;
+}
+
+function validate_website_record(array $record, array $user, bool $isNew): array
+{
+    if ($isNew && !in_array($user['role'], ['admin', 'manager'], true)) {
+        $record['user_id'] = $user['id'];
+        $subscription = active_subscription_for_user($user['id']);
+        $count = db()->prepare('SELECT COUNT(*) FROM websites WHERE user_id = ?');
+        $count->execute([$user['id']]);
+        if ((int) $count->fetchColumn() >= (int) $subscription['max_domains']) {
+            fail('Your plan has reached its website limit.', 403);
+        }
+    }
+    if ($isNew || array_key_exists('name', $record)) {
+        $name = trim((string) ($record['name'] ?? ''));
+        if ($name === '' || strlen($name) > 191) {
+            fail('Website name is required and must be 191 characters or fewer.');
+        }
+        $record['name'] = $name;
+    }
+    if ($isNew || array_key_exists('url', $record)) {
+        $url = trim((string) ($record['url'] ?? ''));
+        if (strlen($url) > 2048 || !filter_var($url, FILTER_VALIDATE_URL) || !in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)) {
+            fail('Enter a valid website address beginning with http:// or https://.');
+        }
+        $record['url'] = $url;
+    }
+    if ($isNew || array_key_exists('owner_email', $record)) {
+        $emails = website_notification_emails($record['owner_email'] ?? null);
+        if (!in_array($user['role'], ['admin', 'manager'], true)) {
+            $subscription = active_subscription_for_user($user['id']);
+            if (count($emails) > (int) $subscription['max_emails']) {
+                fail('Your plan has reached its notification email limit per website.', 403);
+            }
+        }
+        $record['owner_email'] = implode(', ', $emails);
+    }
+    return $record;
 }
 
 function handle_data_request(string $table, string $method, array $user): never
@@ -209,19 +301,7 @@ function handle_data_request(string $table, string $method, array $user): never
         foreach ($records as $record) {
             if (!is_array($record)) fail('Invalid record.');
             if ($table === 'websites') {
-                if (!in_array($user['role'], ['admin', 'manager'], true)) {
-                    $record['user_id'] = $user['id'];
-                    $count = $pdo->prepare('SELECT COUNT(*) FROM websites WHERE user_id = ?');
-                    $count->execute([$user['id']]);
-                    $subscription = $pdo->prepare("SELECT max_domains FROM user_subscriptions WHERE user_id = ? AND status IN ('active','trialing') LIMIT 1");
-                    $subscription->execute([$user['id']]);
-                    $limit = (int) ($subscription->fetchColumn() ?: 1);
-                    if ((int) $count->fetchColumn() >= $limit) fail('Your plan has reached its website limit.', 403);
-                }
-                $url = trim((string) ($record['url'] ?? ''));
-                if (!filter_var($url, FILTER_VALIDATE_URL) || !in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)) {
-                    fail('Enter a valid website address beginning with http:// or https://.');
-                }
+                $record = validate_website_record($record, $user, true);
             }
             if ($table === 'profiles' && isset($record['user_id'])) {
                 $record['id'] = $record['id'] ?? new_id();
@@ -242,9 +322,13 @@ function handle_data_request(string $table, string $method, array $user): never
             foreach ($row as $key => $value) {
                 if ($key === 'metadata' && is_array($value)) $row[$key] = json_encode($value, JSON_THROW_ON_ERROR);
                 if ($key === 'tracking_enabled') $row[$key] = $value ? 1 : 0;
+                if (is_date_column($key) && $value !== null) $row[$key] = normalize_date_value($value);
             }
             $columns = array_keys($row);
             $sql = 'INSERT INTO `' . $table . '` (' . implode(', ', array_map(static fn($field) => '`' . $field . '`', $columns)) . ') VALUES (' . implode(', ', array_fill(0, count($columns), '?')) . ')';
+            if ($table === 'user_roles') {
+                $sql .= ' ON DUPLICATE KEY UPDATE `role` = VALUES(`role`)';
+            }
             $pdo->prepare($sql)->execute(array_values($row));
             $created[] = $row;
         }
@@ -277,6 +361,12 @@ function handle_data_request(string $table, string $method, array $user): never
         if (!is_array($body) || $body === []) fail('No update fields were provided.');
         $updates = array_intersect_key($body, array_flip(API_TABLE_COLUMNS[$table]));
         unset($updates['id'], $updates['created_at'], $updates['user_id']);
+        if ($table === 'websites') {
+            $updates = validate_website_record($updates, $user, false);
+        }
+        if ($table === 'user_roles' && isset($updates['role']) && !in_array($updates['role'], ['admin', 'manager', 'viewer'], true)) {
+            fail('Invalid role.');
+        }
         if ($table === 'profiles' && $user['role'] !== 'admin') {
             $updates = array_intersect_key($updates, array_flip(['full_name']));
         }
@@ -289,6 +379,9 @@ function handle_data_request(string $table, string $method, array $user): never
         }
         if ($table === 'websites' && isset($updates['tracking_enabled'])) $updates['tracking_enabled'] = $updates['tracking_enabled'] ? 1 : 0;
         if ($table === 'payments' && isset($updates['metadata']) && is_array($updates['metadata'])) $updates['metadata'] = json_encode($updates['metadata'], JSON_THROW_ON_ERROR);
+        foreach ($updates as $key => $value) {
+            if (is_date_column($key) && $value !== null) $updates[$key] = normalize_date_value($value);
+        }
         if ($updates !== []) {
             $set = implode(', ', array_map(static fn($field) => '`' . $field . '` = ?', array_keys($updates)));
             $pdo->prepare('UPDATE `' . $table . '` SET ' . $set . ' WHERE ' . implode(' AND ', $where))

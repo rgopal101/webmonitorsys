@@ -21,6 +21,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const selectedPlan = searchParams.get("plan");
+  const selectedMethod = searchParams.get("method") === "razorpay" ? "razorpay" : "paypal";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -29,7 +30,7 @@ export default function LoginPage() {
   // If already logged in, redirect
   if (session) {
     if (selectedPlan) {
-      navigate(`/pricing?auto_pay=${selectedPlan}`);
+      navigate(`/pricing?auto_pay=${selectedPlan}&method=${selectedMethod}`);
     } else {
       navigate("/my-dashboard");
     }
@@ -49,7 +50,7 @@ export default function LoginPage() {
 
     // If a plan was selected, redirect to pricing to auto-pay
     if (selectedPlan) {
-      navigate(`/pricing?auto_pay=${selectedPlan}`);
+      navigate(`/pricing?auto_pay=${selectedPlan}&method=${selectedMethod}`);
       setLoading(false);
       return;
     }
@@ -126,7 +127,7 @@ export default function LoginPage() {
 
           <p className="text-center text-sm text-muted-foreground">
             Don't have an account?{" "}
-            <Link to={selectedPlan ? `/signup?plan=${selectedPlan}` : "/signup"} className="text-primary hover:underline font-medium">Sign up free</Link>
+            <Link to={selectedPlan ? `/signup?plan=${selectedPlan}&method=${selectedMethod}` : "/signup"} className="text-primary hover:underline font-medium">Sign up free</Link>
           </p>
         </form>
       </div>
